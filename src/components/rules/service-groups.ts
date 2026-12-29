@@ -3,19 +3,21 @@ import { rules } from '@/assembly/rules'
 import { serviceIn, snapshotIds } from '@/helper/session-actions'
 import { computed } from 'vue'
 
-// Keep exact selector names for Mihomo writes, saved choices and session matching.
-// Product names are search terms only. Each switch covers the whole domain list.
-const serviceDetails = new Map([
-  [
-    '🎮 EA / Battlefield',
-    { title: 'EA', examples: 'Battlefield, Apex Legends, The Sims, Need for Speed' },
-  ],
-  ['🤖 ChatGPT / OpenAI', { title: 'OpenAI', examples: 'ChatGPT, Codex, Sora, API OpenAI' }],
-])
+import icons from './service-icons.json'
 
-export function serviceLabel(name: string) {
-  const details = serviceDetails.get(name)
-  return details ? name.split(' ', 1)[0] + ' ' + details.title : name
+export type ServiceBrand = {
+  color: string
+  ink?: string
+  paths: string[]
+  even?: boolean
+  examples?: string
+}
+
+// Logos and search terms are optional. Never use an asset key as a label or selector ID.
+function findBrand(title: string): ServiceBrand | undefined {
+  for (const key of [title, ...title.split(' / ')]) {
+    if (Object.hasOwn(icons, key)) return icons[key as keyof typeof icons]
+  }
 }
 
 // Each category has a unique first word, normally an emoji. The remaining
@@ -55,13 +57,10 @@ export const serviceGroups = computed(() => {
           p.all.includes('DIRECT') &&
           p.all.includes(p.now),
       )
-      .map(([name, p]) => ({
-        name,
-        title: serviceLabel(name).slice(icon.length + 1),
-        examples: serviceDetails.get(name)?.examples,
-        on: p.now === 'PROXY',
-        icon: p.icon,
-      }))
+      .map(([name, p]) => {
+        const title = name.slice(icon.length + 1)
+        return { name, title, brand: findBrand(title), on: p.now === 'PROXY', icon: p.icon }
+      })
       .sort((a, b) => {
         const other = (s: string) => Number(s.startsWith('Другие '))
         return other(a.title) - other(b.title) || a.title.localeCompare(b.title, 'ru')

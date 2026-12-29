@@ -147,11 +147,12 @@
         >
           <ServiceIcon
             :title="item.title"
+            :brand="item.brand"
             :custom="group.open ? item.icon : undefined"
           />
           <span
             class="service-name"
-            :title="item.examples ? 'Включая ' + item.examples : undefined"
+            :title="item.brand?.examples ? 'Включая ' + item.brand.examples : undefined"
             >{{ item.title }}</span
           >
           <button
@@ -258,7 +259,9 @@ const shown = computed(() =>
   groups.value
     .map((g) => {
       const visible = g.members.filter(
-        (s) => !filter.value || filter.value.testAny([g.title, s.title, s.name, s.examples ?? '']),
+        (s) =>
+          !filter.value ||
+          filter.value.testAny([g.title, s.title, s.name, s.brand?.examples ?? '']),
       )
       return {
         ...g,

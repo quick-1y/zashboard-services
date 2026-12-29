@@ -35,14 +35,11 @@
 
 <script setup lang="ts">
 import { GlobeAltIcon, SquaresPlusIcon } from '@heroicons/vue/24/outline'
-import { computed, ref } from 'vue'
-import icons from './service-icons.json'
-type Brand = { color: string; ink?: string; paths: string[]; even?: boolean }
-const props = defineProps<{ title: string; custom?: string }>()
+import { ref } from 'vue'
+import type { ServiceBrand } from './service-groups'
+
+defineProps<{ title: string; custom?: string; brand?: ServiceBrand }>()
 const failed = ref('')
-const brand = computed<Brand | undefined>(() =>
-  Object.hasOwn(icons, props.title) ? icons[props.title as keyof typeof icons] : undefined,
-)
 </script>
 <style scoped>
 .brand {
