@@ -4,10 +4,7 @@
     class="relative size-full overflow-x-hidden"
   >
     <RulesCtrl />
-    <div
-      class="p-3"
-      :style="tracePadding"
-    >
+    <div :style="tracePadding">
       <ServiceRules :key="activeUuid" />
     </div>
   </div>

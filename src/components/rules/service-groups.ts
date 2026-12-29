@@ -3,6 +3,21 @@ import { rules } from '@/assembly/rules'
 import { serviceIn, snapshotIds } from '@/helper/session-actions'
 import { computed } from 'vue'
 
+// Keep exact selector names for Mihomo writes, saved choices and session matching.
+// Product names are search terms only. Each switch covers the whole domain list.
+const serviceDetails = new Map([
+  [
+    '🎮 EA / Battlefield',
+    { title: 'EA', examples: 'Battlefield, Apex Legends, The Sims, Need for Speed' },
+  ],
+  ['🤖 ChatGPT / OpenAI', { title: 'OpenAI', examples: 'ChatGPT, Codex, Sora, API OpenAI' }],
+])
+
+export function serviceLabel(name: string) {
+  const details = serviceDetails.get(name)
+  return details ? name.split(' ', 1)[0] + ' ' + details.title : name
+}
+
 // Each category has a unique first word, normally an emoji. The remaining
 // words name the category or service. No subscription data is bundled here.
 export const serviceGroups = computed(() => {
@@ -42,7 +57,8 @@ export const serviceGroups = computed(() => {
       )
       .map(([name, p]) => ({
         name,
-        title: name.slice(icon.length + 1),
+        title: serviceLabel(name).slice(icon.length + 1),
+        examples: serviceDetails.get(name)?.examples,
         on: p.now === 'PROXY',
         icon: p.icon,
       }))

@@ -1,5 +1,5 @@
 import { connectionAccessor } from '@/assembly/connections'
-import { serviceNames } from '@/components/rules/service-groups'
+import { serviceLabel, serviceNames } from '@/components/rules/service-groups'
 import type { Connection } from '@/types'
 import { serviceIn } from './session-actions'
 
@@ -8,8 +8,10 @@ export const hostname = (c: Connection) =>
   connectionAccessor().destination(c) ||
   '—'
 
-export const serviceName = (c: Connection) =>
-  serviceIn(connectionAccessor().chains(c), serviceNames.value)
+export const serviceName = (c: Connection) => {
+  const name = serviceIn(connectionAccessor().chains(c), serviceNames.value)
+  return name && serviceLabel(name)
+}
 
 export const exitName = (c: Connection) => connectionAccessor().chains(c)[0] || '—'
 

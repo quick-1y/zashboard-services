@@ -1,32 +1,34 @@
 <template>
   <div class="service-tree">
-    <div class="summary">
-      <div>
+    <div class="base-container summary">
+      <div class="totals">
         <h2>Сервисы</h2>
-        <span>{{ totalOn }} из {{ total }} через {{ routeTitle }}</span>
+        <span
+          ><b>{{ totalOn }}</b> из {{ total }} через {{ routeTitle }}</span
+        >
       </div>
       <button
         type="button"
-        class="btn btn-sm btn-ghost"
+        class="btn expand-all"
         :disabled="busy || !!filter"
         @click="expanded = allOpen ? [] : groups.map((g) => g.rule.payload)"
       >
         <ChevronUpDownIcon class="size-4" />
         {{ allOpen ? 'Свернуть все' : 'Раскрыть все' }}
       </button>
+      <label class="auto-close">
+        <input
+          v-model="disconnectOnRuleDisable"
+          type="checkbox"
+          class="toggle toggle-primary"
+          :disabled="busy"
+        />
+        <span
+          >Закрывать старые подключения
+          <span class="close-hint">При смене маршрута сервиса или выключении категории.</span>
+        </span>
+      </label>
     </div>
-    <label class="auto-close">
-      <input
-        v-model="disconnectOnRuleDisable"
-        type="checkbox"
-        class="toggle toggle-sm toggle-primary"
-        :disabled="busy"
-      />
-      <span
-        >Закрывать старые подключения при смене маршрута
-        <span class="close-hint">У сервиса — в обе стороны. У категории — при выключении VPN.</span>
-      </span>
-    </label>
     <CloseSessions
       ref="closer"
       @result="report"
@@ -84,9 +86,27 @@
             aria-hidden="true"
             >{{ group.icon }}</span
           >
-          <strong>{{ group.title }}</strong>
-          <ChevronRightIcon class="arrow size-4" />
-          <span class="counter">{{ group.on ? group.count : 0 }} / {{ group.members.length }}</span>
+          <span class="group-title">
+            <span class="heading">
+              <strong>{{ group.title }}</strong>
+              <ChevronRightIcon class="arrow size-5" />
+            </span>
+            <span
+              v-if="!group.open"
+              class="preview"
+              aria-hidden="true"
+              >{{ group.preview }}</span
+            >
+            <span class="mobile-count">
+              {{
+                override
+                  ? 'По режиму'
+                  : !group.on || direct
+                    ? 'Напрямую'
+                    : group.count + ' из ' + group.members.length + ' через VPN'
+              }}
+            </span>
+          </span>
         </button>
         <button
           v-if="group.ids.length"
@@ -98,6 +118,7 @@
         >
           <LinkSlashIcon class="size-3.5" /> {{ group.ids.length }}
         </button>
+        <span class="counter">{{ group.on ? group.count : 0 }} из {{ group.members.length }}</span>
         <button
           type="button"
           class="power"
@@ -128,7 +149,11 @@
             :title="item.title"
             :custom="group.open ? item.icon : undefined"
           />
-          <span class="service-name">{{ item.title }}</span>
+          <span
+            class="service-name"
+            :title="item.examples ? 'Включая ' + item.examples : undefined"
+            >{{ item.title }}</span
+          >
           <button
             v-if="sessions.get(item.name)?.length"
             class="session-count"
@@ -233,11 +258,12 @@ const shown = computed(() =>
   groups.value
     .map((g) => {
       const visible = g.members.filter(
-        (s) => !filter.value || filter.value.testAny([g.title, s.title]),
+        (s) => !filter.value || filter.value.testAny([g.title, s.title, s.name, s.examples ?? '']),
       )
       return {
         ...g,
         visible,
+        preview: g.members.map((s) => s.title).join(' · '),
         ids: g.members.flatMap((m) => sessions.value.get(m.name) ?? []),
         on: !isRuleDisabled(g.rule),
         count: g.members.filter((x) => x.on).length,
@@ -356,96 +382,73 @@ onUnmounted(() => {
 </script>
 
 <style scoped>
-.auto-close,
-.session-count {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 13px;
-}
-.close-hint {
-  display: block;
-  font-size: 12px;
-  opacity: 0.65;
-  margin-top: 2px;
-}
-.auto-close {
-  cursor: pointer;
-  padding: 0 4px 6px;
-}
-.session-count {
-  gap: 5px;
-  font-size: 12px;
-  cursor: pointer;
-  padding: 6px 9px;
-  border-radius: 9px;
-  background: color-mix(in srgb, var(--accent) 10%, transparent);
-  font-variant-numeric: tabular-nums;
-}
-.session-count:hover {
-  color: var(--color-error);
-  background: color-mix(in srgb, currentColor 10%, transparent);
-}
-.feedback {
-  position: fixed;
-  bottom: calc(78px + env(safe-area-inset-bottom));
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 45;
-  border: 1px solid var(--color-base-border);
-  background: var(--color-base-200);
-  box-shadow: 0 4px 22px #0002;
-  padding: 10px 16px;
-  border-radius: 12px;
-  min-width: min(265px, 90vw);
-  text-align: center;
-}
-@media (max-width: 430px) {
-  .session-count {
-    padding: 5px;
-    gap: 3px;
-  }
-  .counter {
-    display: none;
-  }
-  .expand strong {
-    font-size: 13px;
-  }
-}
 .service-tree {
-  max-width: 980px;
+  --accent: color-mix(in srgb, #168bea 65%, var(--color-base-content));
+  --side: clamp(20px, 1.7vw, 28px);
+  --symbol: 46px;
+  --switch: 50px;
+  --track: 28px;
+  max-width: 1480px;
   margin: auto;
+  padding: clamp(14px, 1.8vw, 30px);
   display: grid;
-  gap: 8px;
-  font-size: 14px;
-  --accent: color-mix(in srgb, #2985ec 78%, var(--color-base-content));
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
 }
 .summary,
 .group-line,
 .expand,
+.heading,
 .child,
-.notice {
+.notice,
+.auto-close,
+.session-count {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 16px;
 }
-.summary,
-.notice {
-  justify-content: space-between;
-  padding: 4px 4px 8px;
+.summary {
+  display: grid;
+  grid-template-columns: minmax(180px, 1fr) auto auto;
+  column-gap: clamp(24px, 3vw, 60px);
+  padding: 20px var(--side);
 }
-.summary h2 {
-  font-size: 19px;
+.totals h2 {
+  font-size: 23px;
   font-weight: 650;
   letter-spacing: -0.02em;
 }
-.summary span,
-.via,
+.totals span,
+.preview,
+.close-hint,
 .counter,
 .paused-text {
-  font-size: 12px;
-  opacity: 0.65;
-  font-variant-numeric: tabular-nums;
+  font-size: 14px;
+  color: color-mix(in srgb, currentColor 72%, transparent);
+}
+.totals b {
+  color: var(--accent);
+  font-weight: 600;
+}
+.auto-close {
+  cursor: pointer;
+  gap: 14px;
+  font-weight: 550;
+  grid-column: 2;
+  grid-row: 1;
+}
+.close-hint {
+  display: block;
+  font-weight: 400;
+  margin-top: 2px;
+}
+.expand-all {
+  grid-column: 3;
+  grid-row: 1;
+  font-size: 15px;
+  height: 42px;
 }
 .category {
   overflow: hidden;
@@ -453,64 +456,103 @@ onUnmounted(() => {
 }
 .group-line,
 .child {
-  padding-right: 16px;
+  padding-right: var(--side);
 }
 .expand {
   min-width: 0;
   flex: 1;
-  padding: 12px 0 12px 14px;
+  min-height: 84px;
+  padding: 16px 0 16px var(--side);
   cursor: pointer;
   text-align: left;
 }
+.group-title {
+  min-width: 0;
+  flex: 1;
+}
+.heading {
+  gap: 9px;
+}
 .expand strong {
+  font-size: 19px;
   font-weight: 600;
   overflow-wrap: anywhere;
   line-height: 1.3;
+}
+.preview {
+  display: block;
+  margin-top: 4px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .symbol {
   display: grid;
   place-items: center;
   flex: none;
-  width: 36px;
-  height: 36px;
-  border-radius: 12px;
+  width: var(--symbol);
+  height: var(--symbol);
+  border-radius: 14px;
   background: color-mix(in srgb, currentColor 6%, transparent);
-  font-size: 20px;
+  font-size: 25px;
 }
 .arrow {
   flex: none;
-  opacity: 0.5;
+  opacity: 0.6;
   transition: transform 0.16s ease;
 }
 .opened .arrow {
   transform: rotate(90deg);
 }
+.mobile-count {
+  display: none;
+}
 .counter {
-  margin-left: auto;
+  flex: none;
   white-space: nowrap;
-  min-width: 38px;
-  text-align: right;
+  font-size: 15px;
 }
 .child {
-  min-height: 52px;
-  padding-left: 62px;
-  border-top: 1px solid color-mix(in srgb, currentColor 7%, transparent);
+  min-height: 68px;
+  padding-left: calc(var(--side) + var(--symbol) + 16px);
+  border-top: 1px solid color-mix(in srgb, currentColor 8%, transparent);
 }
 .service-name {
+  font-size: 17px;
+  font-weight: 500;
   flex: 1;
   overflow-wrap: anywhere;
-}
-.via.active {
-  opacity: 1;
-  color: var(--accent);
-  font-weight: 600;
+  padding-block: 8px;
 }
 .via {
   white-space: nowrap;
+  font-size: 14px;
+  font-weight: 550;
+  color: color-mix(in srgb, currentColor 70%, transparent);
+}
+.via.active {
+  color: var(--accent);
+}
+.session-count {
+  gap: 6px;
+  flex-shrink: 0;
+  cursor: pointer;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  font-size: 14px;
+}
+.session-count svg {
+  width: 17px;
+  height: 17px;
+}
+.session-count:hover {
+  color: var(--color-error);
+  background: color-mix(in srgb, currentColor 10%, transparent);
 }
 .power {
-  height: 44px;
-  width: 42px;
+  height: 46px;
+  width: var(--switch);
   flex: none;
   position: relative;
   cursor: pointer;
@@ -529,13 +571,13 @@ onUnmounted(() => {
 }
 .power:before {
   left: 0;
-  width: 42px;
-  height: 24px;
+  width: 100%;
+  height: var(--track);
   background: color-mix(in srgb, currentColor 30%, transparent);
 }
 .power:after {
-  width: 18px;
-  height: 18px;
+  width: calc(var(--track) - 6px);
+  height: calc(var(--track) - 6px);
   left: 3px;
   background: white;
   box-shadow: 0 1px 3px #0003;
@@ -544,11 +586,10 @@ onUnmounted(() => {
   background: var(--accent);
 }
 .power[aria-checked='true']:after {
-  left: 21px;
-  background: white;
+  left: calc(var(--switch) - var(--track) + 3px);
 }
 .paused .symbol,
-.paused strong,
+.paused .group-title,
 .paused .child {
   opacity: 0.55;
 }
@@ -556,11 +597,26 @@ onUnmounted(() => {
   cursor: default;
 }
 .paused-text {
-  padding: 0 16px 10px 62px;
+  padding: 0 var(--side) 12px calc(var(--side) + var(--symbol) + 16px);
+}
+.feedback {
+  position: fixed;
+  bottom: calc(78px + env(safe-area-inset-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 45;
+  border: 1px solid var(--color-base-border);
+  background: var(--color-base-200);
+  box-shadow: 0 4px 22px #0002;
+  padding: 10px 16px;
+  border-radius: 12px;
+  min-width: min(265px, 90vw);
+  text-align: center;
 }
 .notice {
+  justify-content: space-between;
   border-radius: 12px;
-  padding: 12px;
+  padding: 14px var(--side);
   background: color-mix(in srgb, var(--color-warning) 14%, transparent);
 }
 .error {
@@ -576,36 +632,150 @@ button:focus-visible {
     background: color-mix(in srgb, currentColor 4%, transparent);
   }
 }
-@media (max-width: 550px) {
+@media (max-width: 1060px) {
+  .summary {
+    grid-template-columns: 1fr auto;
+    gap: 12px;
+  }
+  .auto-close {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+  .expand-all {
+    grid-column: 2;
+  }
+}
+@media (max-width: 750px) {
+  .service-tree {
+    --side: 14px;
+    --symbol: 38px;
+    --switch: 44px;
+    --track: 25px;
+    padding: 8px;
+    gap: 9px;
+  }
+  .summary {
+    padding: 14px var(--side);
+  }
+  .totals h2 {
+    font-size: 20px;
+  }
+  .auto-close {
+    font-size: 14px;
+    gap: 10px;
+  }
+  .expand-all {
+    height: 38px;
+    font-size: 13px;
+    padding-inline: 10px;
+  }
   .group-line,
   .expand,
   .child {
-    gap: 7px;
-  }
-  .group-line,
-  .child {
-    padding-right: 10px;
+    gap: 10px;
   }
   .expand {
-    padding: 8px 0 8px 10px;
+    min-height: 70px;
+    padding-block: 12px;
+  }
+  .expand strong {
+    font-size: 17px;
+  }
+  .heading {
+    gap: 5px;
+  }
+  .preview,
+  .counter,
+  .totals span,
+  .close-hint,
+  .via {
+    font-size: 12px;
   }
   .symbol {
-    width: 30px;
-    height: 30px;
-    font-size: 17px;
+    font-size: 21px;
+    border-radius: 11px;
   }
   .child,
   .paused-text {
-    padding-left: 22px;
+    padding-left: var(--side);
   }
   .child {
-    min-height: 48px;
-    font-size: 13px;
-    padding-left: 12px;
+    min-height: 58px;
   }
+  .service-name {
+    font-size: 15px;
+  }
+  .session-count {
+    padding: 8px;
+    font-size: 13px;
+    gap: 4px;
+  }
+  .session-count svg {
+    width: 15px;
+    height: 15px;
+  }
+}
+@media (max-width: 520px) {
   .counter,
-  .via {
-    font-size: 11px;
+  .preview {
+    display: none;
+  }
+  .mobile-count {
+    display: block;
+    margin-top: 3px;
+    color: color-mix(in srgb, currentColor 72%, transparent);
+    font-size: 12px;
+  }
+  .service-tree {
+    --side: 12px;
+  }
+  .child {
+    gap: 7px;
+  }
+  .session-count {
+    padding-inline: 6px;
+  }
+}
+@media (max-width: 370px) {
+  .service-tree {
+    --symbol: 32px;
+    --side: 9px;
+    --switch: 40px;
+    --track: 23px;
+  }
+  .group-line,
+  .expand,
+  .child {
+    gap: 6px;
+  }
+  .expand strong {
+    font-size: 15px;
+  }
+  .expand-all {
+    padding-inline: 6px;
+    font-size: 12px;
+  }
+  .expand-all svg {
+    display: none;
+  }
+  .child:has(.session-count) {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto auto;
+    grid-template-rows: 1fr auto;
+    row-gap: 1px;
+    padding-block: 5px;
+  }
+  .child:has(.session-count) > :is(.brand, .session-count, .power) {
+    grid-row: span 2;
+  }
+  .child:has(.session-count) .via {
+    grid-column: 2;
+    grid-row: 2;
+    align-self: start;
+  }
+  .child:has(.session-count) .service-name {
+    padding: 0;
+    align-self: end;
   }
 }
 @media (prefers-reduced-motion: reduce) {

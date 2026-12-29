@@ -46,12 +46,12 @@ const brand = computed<Brand | undefined>(() =>
 </script>
 <style scoped>
 .brand {
-  width: 30px;
-  height: 30px;
+  width: 38px;
+  height: 38px;
   flex: none;
   display: grid;
   place-items: center;
-  border-radius: 9px;
+  border-radius: 11px;
   box-shadow: inset 0 0 0 1px #8883;
   background-color: color-mix(in srgb, currentColor 8%, transparent);
 }
@@ -73,8 +73,8 @@ const brand = computed<Brand | undefined>(() =>
 }
 @media (max-width: 550px) {
   .brand {
-    width: 26px;
-    height: 26px;
+    width: 30px;
+    height: 30px;
     border-radius: 8px;
   }
 }
