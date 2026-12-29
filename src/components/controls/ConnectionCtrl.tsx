@@ -24,18 +24,22 @@ import {
   connectionFilter,
   connectionSortDirection,
   connectionSortType,
+  hasServiceProfile,
+  hostView,
   isClosedConnection,
   isClosedOnlyView,
   quickFilterEnabled,
   quickFilterRegex,
   renderConnections,
   searchHiddenColumns,
+  showHosts,
   sourceIPFilter,
 } from '@/store/connections'
 import { isConnectionCard } from '@/store/settings'
 import {
   BarsArrowDownIcon,
   BarsArrowUpIcon,
+  ChartBarIcon,
   ChevronDownIcon,
   ChevronUpIcon,
   FunnelIcon,
@@ -52,6 +56,7 @@ import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import CtrlsBar from '../common/CtrlsBar.vue'
 import DialogWrapper from '../common/DialogWrapper.vue'
+import SegmentedControl from '../common/SegmentedControl.vue'
 import SelectInput from '../common/SelectInput.vue'
 import TextInput from '../common/TextInput.vue'
 import ConnectionCardSettings from '../settings/connections/ConnectionCardSettings.vue'
@@ -95,12 +100,20 @@ export default defineComponent({
     ConnectionTabs,
     SourceIPFilter,
   },
-  setup() {
+  setup(_, { slots }) {
     const { t } = useI18n()
     const router = useRouter()
     const settingsModel = ref(false)
     const { showTip, updateTip } = useTooltip()
-    const { isLargeCtrlsBar } = useCtrlsBar(() => (isConnectionCard.value ? 860 : 720))
+    const { isLargeCtrlsBar } = useCtrlsBar(() =>
+      hasServiceProfile.value
+        ? isConnectionCard.value && !hostView.value
+          ? 1080
+          : 940
+        : isConnectionCard.value
+          ? 860
+          : 720,
+    )
 
     const sortDirectionLabel = () =>
       t(
@@ -110,6 +123,7 @@ export default defineComponent({
       )
 
     return () => {
+      const cards = isConnectionCard.value && !hostView.value
       const sortForCards = (
         <div class={`join flex-1 ${isLargeCtrlsBar.value ? 'min-w-46' : ''}`}>
           <SelectInput
@@ -171,7 +185,7 @@ export default defineComponent({
       const toggleGroupsLabel = () =>
         hasExpandedConnectionCardGroups.value ? t('collapseAllGroups') : t('expandAllGroups')
       const toggleGroupsButton =
-        isConnectionCard.value && connectionCardGroupKey.value !== null ? (
+        cards && connectionCardGroupKey.value !== null ? (
           <button
             class="btn btn-circle btn-sm"
             disabled={!hasConnectionCardGroups.value}
@@ -204,7 +218,7 @@ export default defineComponent({
           >
             <div class="flex flex-col gap-3 text-sm">
               <div class="settings-grid">
-                {isConnectionCard.value && (
+                {cards && (
                   <div class="setting-item">
                     <div class="setting-item-label">{t('groupBy')}</div>
                     {groupForCards}
@@ -236,7 +250,7 @@ export default defineComponent({
                     v-model={quickFilterEnabled.value}
                   />
                 </div>
-                {isConnectionCard.value ? <ConnectionCardSettings /> : <TableSettings />}
+                {!hostView.value && (cards ? <ConnectionCardSettings /> : <TableSettings />)}
               </div>
               <button
                 class="btn btn-block"
@@ -260,6 +274,7 @@ export default defineComponent({
       const searchInput = (
         <div class={['relative w-32 min-w-0 flex-1', isLargeCtrlsBar.value && 'max-w-80']}>
           <button
+            hidden={hostView.value}
             class="btn btn-circle btn-ghost btn-xs absolute top-1/2 left-1 z-20 h-6 min-h-6 w-6 -translate-y-1/2 p-0"
             aria-label={searchScopeLabel()}
             aria-pressed={searchHiddenColumns.value}
@@ -277,15 +292,25 @@ export default defineComponent({
           </button>
           <TextInput
             v-model={connectionFilter.value}
-            placeholder={`${t('search')} | Regex`}
+            placeholder={hostView.value ? 'Хост, IP, сервис или нода' : `${t('search')} | Regex`}
             clearable={true}
-            class={['w-full pl-7', !isLargeCtrlsBar.value && 'join-item']}
+            class={['w-full', !hostView.value && 'pl-7', !isLargeCtrlsBar.value && 'join-item']}
           />
         </div>
       )
 
       const buttons = (
         <>
+          {hostView.value && (
+            <button
+              class="btn btn-sm btn-circle"
+              title="Обзор"
+              aria-label="Обзор"
+              onClick={() => router.push({ name: ROUTE_NAME.overview })}
+            >
+              <ChartBarIcon class="size-4" />
+            </button>
+          )}
           <button
             class="btn btn-circle btn-sm"
             onClick={() => {
@@ -306,13 +331,14 @@ export default defineComponent({
           </button>
           <button
             class="btn btn-circle btn-sm"
+            title={isPaused.value ? 'Продолжить обновление' : 'Приостановить обновление'}
             onClick={() => {
               isPaused.value = !isPaused.value
             }}
           >
             {isPaused.value ? <PlayIcon class="h-4 w-4" /> : <PauseIcon class="h-4 w-4" />}
           </button>
-          {can('connectionsClose') && (
+          {can('connectionsClose') && !hostView.value && (
             <button
               class="btn btn-circle btn-sm"
               disabled={isClosedOnlyView.value}
@@ -324,18 +350,29 @@ export default defineComponent({
         </>
       )
 
+      const views = hasServiceProfile.value && (
+        <SegmentedControl
+          modelValue={showHosts.value ? 'hosts' : 'list'}
+          onUpdate:modelValue={(v) => (showHosts.value = v === 'hosts')}
+          options={[
+            { value: 'hosts', label: 'По хостам' },
+            { value: 'list', label: 'Список' },
+          ]}
+        />
+      )
       const content = !isLargeCtrlsBar.value ? (
         <div class="flex flex-wrap items-center gap-2 p-2">
           <div class="flex w-full items-center justify-between gap-2">
             <ConnectionTabs />
-            {!isConnectionCard.value && (
+            {!cards && (
               <div class="flex items-center gap-1">
                 {settingsModal}
                 {buttons}
               </div>
             )}
           </div>
-          {isConnectionCard.value && (
+          {views}
+          {cards && (
             <div class="flex w-full items-center gap-2">
               {sortForCards}
               {toggleGroupsButton}
@@ -351,7 +388,8 @@ export default defineComponent({
       ) : (
         <div class="flex items-center gap-2 p-2">
           <ConnectionTabs />
-          {isConnectionCard.value && sortForCards}
+          {views}
+          {cards && sortForCards}
           <SourceIPFilter class="w-40" />
           <div class="flex flex-1">{searchInput}</div>
           {toggleGroupsButton}
@@ -360,7 +398,12 @@ export default defineComponent({
         </div>
       )
 
-      return <CtrlsBar>{content}</CtrlsBar>
+      return (
+        <CtrlsBar>
+          {content}
+          {slots.default?.()}
+        </CtrlsBar>
+      )
     }
   },
 })

@@ -15,6 +15,26 @@
         {{ allOpen ? 'Свернуть все' : 'Раскрыть все' }}
       </button>
     </div>
+    <label class="auto-close">
+      <input
+        v-model="disconnectOnRuleDisable"
+        type="checkbox"
+        class="toggle toggle-sm toggle-primary"
+        :disabled="busy"
+      />
+      Закрывать VPN-подключения при выключении
+    </label>
+    <CloseSessions
+      ref="closer"
+      @result="report"
+    />
+    <div
+      v-if="result"
+      class="feedback"
+      role="status"
+    >
+      {{ result }}
+    </div>
     <div
       v-if="notice"
       role="status"
@@ -66,6 +86,16 @@
           <span class="counter">{{ group.on ? group.count : 0 }} / {{ group.members.length }}</span>
         </button>
         <button
+          v-if="group.ids.length"
+          class="session-count"
+          :disabled="busy"
+          :title="'Закрыть подключения · ' + group.title"
+          :aria-label="'Закрыть подключения · ' + group.title"
+          @click="closer?.ask(group.title, group.ids)"
+        >
+          <LinkSlashIcon class="size-3.5" /> {{ group.ids.length }}
+        </button>
+        <button
           type="button"
           class="power"
           role="switch"
@@ -92,6 +122,16 @@
           class="child"
         >
           <span class="service-name">{{ item.title }}</span>
+          <button
+            v-if="sessions.get(item.name)?.length"
+            class="session-count"
+            :disabled="busy"
+            :aria-label="'Закрыть подключения · ' + item.title"
+            :title="'Закрыть подключения · ' + item.title"
+            @click="closer?.ask(item.title, sessions.get(item.name) ?? [])"
+          >
+            <LinkSlashIcon class="size-3.5" /> {{ sessions.get(item.name)?.length }}
+          </button>
           <span
             class="via"
             :class="{ active: group.on && item.on && !direct && !override }"
@@ -115,7 +155,7 @@
 
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
-import { ChevronRightIcon, ChevronUpDownIcon } from '@heroicons/vue/24/outline'
+import { LinkSlashIcon, ChevronRightIcon, ChevronUpDownIcon } from '@heroicons/vue/24/outline'
 import { configs } from '@/assembly/config'
 import { driver } from '@/assembly/driver'
 import { fetchProxies, proxyMap } from '@/assembly/proxies'
@@ -125,7 +165,31 @@ import { toSearchRegex } from '@/helper/search'
 import { rulesFilter } from '@/store/rules'
 import { activeUuid } from '@/store/setup'
 import type { Rule } from '@/types'
-import { serviceGroups as groups } from './service-groups'
+import { serviceGroups as groups, serviceNames, previousVpnSessions } from './service-groups'
+import { disconnectOnRuleDisable } from '@/store/settings'
+import { activeConnections, connectionAccessor, isPaused } from '@/assembly/connections'
+import CloseSessions from '@/components/connections/CloseSessions.vue'
+import { serviceIn, closeIds } from '@/helper/session-actions'
+
+const closer = ref<InstanceType<typeof CloseSessions>>()
+const result = ref('')
+let timer = 0
+function report(text: string) {
+  result.value = text
+  clearTimeout(timer)
+  timer = window.setTimeout(() => (result.value = ''), 5500)
+}
+const sessions = computed(() => {
+  const ids = new Map<string, string[]>()
+  if (isPaused.value) return ids
+  for (const c of activeConnections.value) {
+    const name = serviceIn(connectionAccessor().chains(c), serviceNames.value)
+    if (!name) continue
+    if (!ids.has(name)) ids.set(name, [])
+    ids.get(name)?.push(c.id)
+  }
+  return ids
+})
 
 const expanded = ref<string[]>([])
 const filter = computed(() => toSearchRegex(rulesFilter.value))
@@ -161,6 +225,7 @@ const shown = computed(() =>
       return {
         ...g,
         visible,
+        ids: g.members.flatMap((m) => sessions.value.get(m.name) ?? []),
         on: !isRuleDisabled(g.rule),
         count: g.members.filter((x) => x.on).length,
         open: !!filter.value || expanded.value.includes(g.rule.payload),
@@ -197,7 +262,7 @@ async function refresh() {
   }
 }
 // Only change the selected service, or the category rule. Disabling a category
-// never rewrites its child selectors or forces a connection reset.
+// preserves its child selectors. Disconnect only pre-change VPN sessions.
 async function change(rule: Rule, on: boolean, item?: { name: string; on: boolean }) {
   if (busy.value || stale.value) return
   const backend = activeUuid.value
@@ -209,6 +274,13 @@ async function change(rule: Rule, on: boolean, item?: { name: string; on: boolea
     const group = groups.value.find((g) => g.rule.payload === rule.payload)
     if (!group || group.rule.index !== rule.index || Boolean(isRuleDisabled(group.rule)) !== !on)
       throw new Error('changed')
+    const shouldClose = disconnectOnRuleDisable.value && (item ? item.on : on) && !override.value
+    const targets = shouldClose
+      ? await previousVpnSessions(item ? [item.name] : group.members.map((x) => x.name)).catch(
+          () => null,
+        )
+      : []
+    if (activeUuid.value !== backend) return
     if (item) {
       const current = group.members.find((x) => x.name === item.name)
       if (!on || current?.on !== item.on) throw new Error('changed')
@@ -218,6 +290,7 @@ async function change(rule: Rule, on: boolean, item?: { name: string; on: boolea
     }
     if (activeUuid.value !== backend) return
     await sync()
+    if (activeUuid.value !== backend) return
     const after = groups.value.find((g) => g.rule.payload === rule.payload)
     if (
       !after ||
@@ -226,6 +299,8 @@ async function change(rule: Rule, on: boolean, item?: { name: string; on: boolea
         : Boolean(isRuleDisabled(after.rule)) !== on)
     )
       throw new Error('readback')
+    if (!targets) report('Правило выключено. Не удалось получить список подключений.')
+    else if (targets.length) report(await closeIds(targets, backend))
   } catch {
     if (activeUuid.value === backend) {
       error.value = 'Переключение не подтверждено. Проверь текущее состояние.'
@@ -244,19 +319,70 @@ onMounted(() => {
   document.addEventListener('visibilitychange', refresh)
 })
 onUnmounted(() => {
+  clearTimeout(timer)
   window.removeEventListener('focus', refresh)
   document.removeEventListener('visibilitychange', refresh)
 })
 </script>
 
 <style scoped>
+.auto-close,
+.session-count {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+.auto-close {
+  cursor: pointer;
+  padding: 0 4px 6px;
+}
+.session-count {
+  gap: 5px;
+  font-size: 12px;
+  cursor: pointer;
+  padding: 6px 9px;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  font-variant-numeric: tabular-nums;
+}
+.session-count:hover {
+  color: var(--color-error);
+  background: color-mix(in srgb, currentColor 10%, transparent);
+}
+.feedback {
+  position: fixed;
+  bottom: calc(78px + env(safe-area-inset-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 45;
+  border: 1px solid var(--color-base-border);
+  background: var(--color-base-200);
+  box-shadow: 0 4px 22px #0002;
+  padding: 10px 16px;
+  border-radius: 12px;
+  min-width: min(265px, 90vw);
+  text-align: center;
+}
+@media (max-width: 430px) {
+  .session-count {
+    padding: 5px;
+    gap: 3px;
+  }
+  .counter {
+    display: none;
+  }
+  .expand strong {
+    font-size: 13px;
+  }
+}
 .service-tree {
   max-width: 980px;
   margin: auto;
   display: grid;
   gap: 8px;
   font-size: 14px;
-  --accent: var(--color-primary);
+  --accent: color-mix(in srgb, #2985ec 78%, var(--color-base-content));
 }
 .summary,
 .group-line,
@@ -383,7 +509,7 @@ onUnmounted(() => {
 }
 .power[aria-checked='true']:after {
   left: 21px;
-  background: var(--color-primary-content);
+  background: white;
 }
 .paused .symbol,
 .paused strong,

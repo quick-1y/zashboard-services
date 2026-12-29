@@ -32,6 +32,7 @@ import {
 import {
   ArrowPathIcon,
   BoltIcon,
+  ChartBarIcon,
   ChevronDownIcon,
   ChevronUpIcon,
   GlobeAltIcon,
@@ -49,6 +50,7 @@ import SegmentedControl from '../common/SegmentedControl.vue'
 import SelectInput from '../common/SelectInput.vue'
 import TextInput from '../common/TextInput.vue'
 import DaeEntryModal from '../proxies/DaeEntryModal.vue'
+import { preferServers, showServers, supportsServers } from '../proxies/service-view'
 
 export default defineComponent({
   name: 'ProxiesCtrl',
@@ -132,7 +134,21 @@ export default defineComponent({
       })
     })
     return () => {
-      const tabs = (
+      const tabs = supportsServers.value ? (
+        <SegmentedControl
+          modelValue={showServers.value ? 'servers' : proxiesTabShow.value}
+          onUpdate:modelValue={(value) => {
+            if (value !== PROXY_TAB_TYPE.PROVIDER) preferServers.value = value === 'servers'
+            proxiesTabShow.value =
+              value === 'servers' ? PROXY_TAB_TYPE.PROXIES : (value as PROXY_TAB_TYPE)
+          }}
+          options={[
+            { value: 'servers', label: 'Серверы' },
+            { value: PROXY_TAB_TYPE.PROXIES, label: 'Группы' },
+            { value: PROXY_TAB_TYPE.PROVIDER, label: 'Подписки' },
+          ]}
+        />
+      ) : (
         <SegmentedControl
           modelValue={proxiesTabShow.value}
           onUpdate:modelValue={(value) => (proxiesTabShow.value = value as PROXY_TAB_TYPE)}
@@ -356,9 +372,27 @@ export default defineComponent({
         </>
       )
 
+      if (showServers.value)
+        return (
+          <CtrlsBar>
+            <div class="flex items-center justify-between gap-1 p-2">
+              {tabs}
+              <button
+                class="btn btn-ghost btn-sm ml-auto max-sm:px-2"
+                title="Обзор"
+                aria-label="Обзор"
+                onClick={() => router.push({ name: ROUTE_NAME.overview })}
+              >
+                <ChartBarIcon class="size-4" />
+                <span class="max-sm:hidden">Обзор</span>
+              </button>
+              {settingsModal}
+            </div>
+          </CtrlsBar>
+        )
       const content = !isLargeCtrlsBar.value ? (
         <div class="flex flex-col gap-2 p-2">
-          {hasProviders.value && (
+          {(hasProviders.value || supportsServers.value) && (
             <div class="flex gap-2">
               {tabs}
               {upgradeAllIcon}
@@ -375,7 +409,7 @@ export default defineComponent({
         </div>
       ) : (
         <div class="flex gap-2 p-2">
-          {hasProviders.value && tabs}
+          {(hasProviders.value || supportsServers.value) && tabs}
           {modeSelect}
           <div class="flex flex-1">{searchInput}</div>
           {upgradeAllIcon}

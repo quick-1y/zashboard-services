@@ -12,8 +12,13 @@
       @scroll.passive="handleScroll"
     >
       <ProxiesCtrl />
+      <ServiceServers
+        v-if="showServers"
+        :key="activeUuid"
+      />
       <FolderTopBar v-if="foldersUiVisible" />
       <div
+        v-if="!showServers"
         ref="columnsRef"
         class="flex gap-3 p-3 md:pr-2"
       >
@@ -42,6 +47,9 @@
 </template>
 
 <script setup lang="ts">
+import { showServers } from '@/components/proxies/service-view'
+import ServiceServers from '@/components/proxies/ServiceServers.vue'
+import { activeUuid } from '@/store/setup'
 import { proxiesTabShow } from '@/store/proxies'
 import VirtualColumn from '@/components/common/VirtualColumn.vue'
 import ProxiesCtrl from '@/components/controls/ProxiesCtrl'
@@ -274,7 +282,10 @@ const cardVariant = computed(() => `${cardType.value}:${displayTwoColumns.value 
 const estimatedCardHeight = computed(() => (cardType.value === 'mobile' ? 88 : 112))
 
 const foldersUiVisible = computed(
-  () => isProxyFolderModeActive.value && proxiesTabShow.value === PROXY_TAB_TYPE.PROXIES,
+  () =>
+    !showServers.value &&
+    isProxyFolderModeActive.value &&
+    proxiesTabShow.value === PROXY_TAB_TYPE.PROXIES,
 )
 
 const displayTwoColumns = computed(() => {
@@ -295,5 +306,9 @@ const columns = computed(() =>
 )
 
 useResizeObserver(proxiesRef, syncScrollMargin)
+watch(showServers, () => {
+  if (proxiesRef.value) proxiesRef.value.scrollTop = 0
+  nextTick(syncScrollMargin)
+})
 watch([foldersUiVisible, displayTwoColumns, isMiddleScreen], () => nextTick(syncScrollMargin))
 </script>

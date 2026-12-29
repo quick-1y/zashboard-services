@@ -21,6 +21,12 @@
           />
         </div>
         <div class="text-base-content/50 text-xs">{{ $t('total') }} {{ ulTotalStr }}</div>
+        <div
+          v-if="hasServiceProfile"
+          class="text-xs tabular-nums"
+        >
+          {{ range(uploadSpeedHistory) }}
+        </div>
       </div>
 
       <div class="bg-base-200/30 flex flex-col gap-1.5 rounded-xl p-4">
@@ -42,6 +48,12 @@
           />
         </div>
         <div class="text-base-content/50 text-xs">{{ $t('total') }} {{ dlTotalStr }}</div>
+        <div
+          v-if="hasServiceProfile"
+          class="text-xs tabular-nums"
+        >
+          {{ range(downloadSpeedHistory) }}
+        </div>
       </div>
 
       <div
@@ -68,10 +80,13 @@
         </div>
       </div>
     </div>
+    <ServiceActivity v-if="hasServiceProfile" />
   </div>
 </template>
 
 <script setup lang="ts">
+import { hasServiceProfile } from '@/store/connections'
+import ServiceActivity from './ServiceActivity.vue'
 import { activeConnections, downloadTotal, uploadTotal } from '@/assembly/connections'
 import {
   connectionsHistory,
@@ -100,6 +115,19 @@ const splitBytes = (bytes: number) => {
   return match ? { value: match[1], unit: match[2] } : { value: str, unit: '' }
 }
 
+function range(points: typeof uploadSpeedHistory.value) {
+  const cutoff = Date.now() - timeSaved * 1000
+  const samples = points.filter((p) => !p.init && p.value[0] >= cutoff).map((p) => p.value[1])
+  if (!samples.length) return 'Ожидание данных…'
+  const speed = (n: number) => prettyBytesHelper(n, { maximumFractionDigits: 1 }) + '/с'
+  return (
+    'Средняя ' +
+    speed(samples.reduce((a, b) => a + b, 0) / samples.length) +
+    ' · пик ' +
+    speed(Math.max(...samples)) +
+    ' · 60 с'
+  )
+}
 const ulSpeedParts = computed(() => splitBytes(uploadSpeed.value))
 const dlSpeedParts = computed(() => splitBytes(downloadSpeed.value))
 const ulTotalStr = computed(() => prettyBytesHelper(uploadTotal.value))

@@ -3,8 +3,10 @@ import {
   closedConnections,
   getConnectionVisibleSearchValues,
 } from '@/assembly/connections'
+import { proxyMap } from '@/assembly/proxies'
 import { useStorage } from '@/composables/use-storage'
 import {
+  CONNECTIONS_TABLE_ACCESSOR_KEY,
   CONNECTION_SEARCHABLE_KEYS,
   CONNECTION_TAB_TYPE,
   SORT_DIRECTION,
@@ -34,6 +36,11 @@ import {
   showFullProxyChain,
 } from './settings'
 
+export const hasServiceProfile = computed(
+  () => proxyMap.value['По сервисам']?.type.toLowerCase() === 'rematch',
+)
+export const showHosts = useStorage('config/service-hosts', true)
+export const hostView = computed(() => hasServiceProfile.value && showHosts.value)
 export const connectionTabShow = ref(CONNECTION_TAB_TYPE.ACTIVE)
 export const showClosedOnly = useStorage<boolean>('config/connection-show-closed-only', false)
 export const isClosedOnlyView = computed(
@@ -140,6 +147,19 @@ const filterConnections = (items: readonly Connection[]) => {
     }
 
     if (searchRegex) {
+      if (hostView.value)
+        return searchRegex.testAny([
+          ...conn.chains,
+          getConnectionSourceIP(conn),
+          getHostFromConnection(conn),
+          getNetworkTypeFromConnection(conn),
+          getConnectionRule(conn),
+          ...getConnectionVisibleSearchValues(
+            conn,
+            [CONNECTIONS_TABLE_ACCESSOR_KEY.SourceIP, CONNECTIONS_TABLE_ACCESSOR_KEY.Destination],
+            displayOptions,
+          ),
+        ])
       return searchRegex.testAny(
         searchKeys === CONNECTION_SEARCHABLE_KEYS && allValues
           ? allValues
@@ -155,6 +175,7 @@ export const filteredActiveConnections = computed(() => filterConnections(active
 
 export const renderConnections = computed(() => {
   const filtered = filterConnections(connections.value)
+  if (hostView.value) return filtered
 
   const sortType = isConnectionCard.value ? connectionSortType.value : SORT_TYPE.HOST
   const getSortKey = sortKeyFunctionMap[sortType]

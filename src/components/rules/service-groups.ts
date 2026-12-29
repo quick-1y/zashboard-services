@@ -1,5 +1,6 @@
 import { proxyMap } from '@/assembly/proxies'
 import { rules } from '@/assembly/rules'
+import { serviceIn, snapshotIds } from '@/helper/session-actions'
 import { computed } from 'vue'
 
 // Each category has a unique first word, normally an emoji. The remaining
@@ -49,3 +50,14 @@ export const serviceGroups = computed(() => {
   }
   return groups
 })
+
+export const serviceNames = computed(
+  () => new Set(serviceGroups.value.flatMap((g) => g.members.map((m) => m.name))),
+)
+
+export function previousVpnSessions(names: string[]) {
+  const members = new Set(names)
+  return snapshotIds(
+    (chain) => chain[0] !== 'DIRECT' && chain.includes('PROXY') && !!serviceIn(chain, members),
+  )
+}

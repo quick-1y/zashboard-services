@@ -156,7 +156,8 @@ watch(documentVisible, () => {
   fetchProxies()
 })
 
-checkUIUpdate()
+// An unavailable release feed should not interfere with local routing controls.
+checkUIUpdate().catch(() => {})
 </script>
 
 <style>
