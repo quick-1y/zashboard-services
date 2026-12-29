@@ -1,0 +1,51 @@
+import { proxyMap } from '@/assembly/proxies'
+import { rules } from '@/assembly/rules'
+import { computed } from 'vue'
+
+// Each category has a unique first word, normally an emoji. The remaining
+// words name the category or service. No subscription data is bundled here.
+export const serviceGroups = computed(() => {
+  const rows = rules.value
+  const last = rows.at(-1)
+  const map = proxyMap.value
+  if (
+    last?.type !== 'Match' ||
+    last.proxy !== 'DIRECT' ||
+    map['По сервисам']?.type.toLowerCase() !== 'rematch'
+  )
+    return []
+  const prefixes = new Set<string>()
+  const groups = []
+  for (const rule of rows.slice(0, -1)) {
+    const [icon, ...words] = rule.payload.split(' ')
+    if (
+      rule.type !== 'RuleSet' ||
+      rule.proxy !== 'По сервисам' ||
+      !rule.extra ||
+      !icon ||
+      !words.length ||
+      prefixes.has(icon)
+    )
+      return []
+    prefixes.add(icon)
+    const members = Object.entries(map)
+      .filter(
+        ([name, p]) =>
+          name.startsWith(icon + ' ') &&
+          p.hidden &&
+          p.type === 'Selector' &&
+          p.all?.length === 2 &&
+          p.all.includes('PROXY') &&
+          p.all.includes('DIRECT') &&
+          p.all.includes(p.now),
+      )
+      .map(([name, p]) => ({ name, title: name.slice(icon.length + 1), on: p.now === 'PROXY' }))
+      .sort((a, b) => {
+        const other = (s: string) => Number(s.startsWith('Другие '))
+        return other(a.title) - other(b.title) || a.title.localeCompare(b.title, 'ru')
+      })
+    if (!members.length) return []
+    groups.push({ rule, icon, title: words.join(' '), members })
+  }
+  return groups
+})
