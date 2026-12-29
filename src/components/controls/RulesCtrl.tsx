@@ -18,6 +18,7 @@ import DialogWrapper from '../common/DialogWrapper.vue'
 import SegmentedControl from '../common/SegmentedControl.vue'
 import SelectInput from '../common/SelectInput.vue'
 import TextInput from '../common/TextInput.vue'
+import { serviceGroups } from '../rules/service-groups'
 
 export default defineComponent({
   name: 'RulesCtrl',
@@ -151,7 +152,11 @@ export default defineComponent({
                   />
                 </div>
                 <div class="setting-item">
-                  <div class="setting-item-label">{t('disconnectOnRuleDisable')}</div>
+                  <div class="setting-item-label">
+                    {serviceGroups.value.length
+                      ? 'Закрывать старые подключения при смене маршрута сервиса и выключении категории'
+                      : t('disconnectOnRuleDisable')}
+                  </div>
                   <input
                     class="toggle"
                     type="checkbox"

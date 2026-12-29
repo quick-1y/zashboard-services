@@ -7,7 +7,7 @@
     <div
       class="max-md:scrollbar-hidden relative h-full min-w-0 flex-1"
       :class="disableProxiesPageScroll ? 'overflow-y-hidden' : 'overflow-y-scroll'"
-      :style="padding"
+      :style="[padding, showServers && { container: 'server-panel / inline-size' }]"
       ref="proxiesRef"
       @scroll.passive="handleScroll"
     >

@@ -50,6 +50,7 @@
               :key="r"
               @click="router.push({ name: r, replace: true })"
               class="tab-bar-item"
+              :aria-label="$t(r)"
               :aria-current="r === route.name ? 'page' : undefined"
             >
               <component
@@ -57,7 +58,11 @@
                 class="tab-bar-icon"
               />
               <span class="tab-bar-label">
-                {{ $t(r) }}
+                {{
+                  renderRoutes.length > 5 && r === ROUTE_NAME.connections && $t(r) === 'Подключения'
+                    ? 'Сессии'
+                    : $t(r)
+                }}
               </span>
             </button>
           </nav>
@@ -237,6 +242,17 @@ checkUIUpdate().catch(() => {})
   letter-spacing: 0.01em;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+@media (max-width: 359px) {
+  .tab-bar:has(.tab-bar-item:nth-of-type(6)) {
+    left: 4px;
+    right: 4px;
+  }
+  .tab-bar:has(.tab-bar-item:nth-of-type(6)) .tab-bar-label {
+    font-size: 0.5625rem;
+    letter-spacing: 0;
+  }
 }
 
 .tab-bar-item[aria-current='page'] .tab-bar-label {

@@ -32,7 +32,6 @@ import {
 import {
   ArrowPathIcon,
   BoltIcon,
-  ChartBarIcon,
   ChevronDownIcon,
   ChevronUpIcon,
   GlobeAltIcon,
@@ -377,15 +376,6 @@ export default defineComponent({
           <CtrlsBar>
             <div class="flex items-center justify-between gap-1 p-2">
               {tabs}
-              <button
-                class="btn btn-ghost btn-sm ml-auto max-sm:px-2"
-                title="Обзор"
-                aria-label="Обзор"
-                onClick={() => router.push({ name: ROUTE_NAME.overview })}
-              >
-                <ChartBarIcon class="size-4" />
-                <span class="max-sm:hidden">Обзор</span>
-              </button>
               {settingsModal}
             </div>
           </CtrlsBar>

@@ -40,7 +40,12 @@ export const serviceGroups = computed(() => {
           p.all.includes('DIRECT') &&
           p.all.includes(p.now),
       )
-      .map(([name, p]) => ({ name, title: name.slice(icon.length + 1), on: p.now === 'PROXY' }))
+      .map(([name, p]) => ({
+        name,
+        title: name.slice(icon.length + 1),
+        on: p.now === 'PROXY',
+        icon: p.icon,
+      }))
       .sort((a, b) => {
         const other = (s: string) => Number(s.startsWith('Другие '))
         return other(a.title) - other(b.title) || a.title.localeCompare(b.title, 'ru')
@@ -54,6 +59,13 @@ export const serviceGroups = computed(() => {
 export const serviceNames = computed(
   () => new Set(serviceGroups.value.flatMap((g) => g.members.map((m) => m.name))),
 )
+
+// Untagged DIRECT traffic can belong to any disabled category. Never infer
+// ownership from a hostname, destination IP, or the shared Match rule.
+export function previousDirectSessions(name: string) {
+  const selected = new Set([name])
+  return snapshotIds((chain) => chain[0] === 'DIRECT' && serviceIn(chain, selected) === name)
+}
 
 export function previousVpnSessions(names: string[]) {
   const members = new Set(names)

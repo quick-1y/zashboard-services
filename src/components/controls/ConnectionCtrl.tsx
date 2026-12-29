@@ -39,7 +39,6 @@ import { isConnectionCard } from '@/store/settings'
 import {
   BarsArrowDownIcon,
   BarsArrowUpIcon,
-  ChartBarIcon,
   ChevronDownIcon,
   ChevronUpIcon,
   FunnelIcon,
@@ -301,16 +300,6 @@ export default defineComponent({
 
       const buttons = (
         <>
-          {hostView.value && (
-            <button
-              class="btn btn-sm btn-circle"
-              title="Обзор"
-              aria-label="Обзор"
-              onClick={() => router.push({ name: ROUTE_NAME.overview })}
-            >
-              <ChartBarIcon class="size-4" />
-            </button>
-          )}
           <button
             class="btn btn-circle btn-sm"
             onClick={() => {

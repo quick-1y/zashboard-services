@@ -2,7 +2,7 @@ import type { LANG_MESSAGE } from './en'
 
 const ru: LANG_MESSAGE = {
   setup: 'Настройка',
-  overview: 'Обзор',
+  overview: 'Метрики',
   proxies: 'Прокси',
   rules: 'Правила',
   connections: 'Подключения',
@@ -462,7 +462,7 @@ const ru: LANG_MESSAGE = {
   settingsMenuBackend: 'Бэкенд',
   settingsMenuProxies: 'Прокси',
   settingsMenuConnections: 'Подключения',
-  settingsMenuOverview: 'Обзор',
+  settingsMenuOverview: 'Метрики',
   settingsDescriptionGeneral: 'Темы, обновления, источники данных и управление',
   settingsDescriptionOverview: 'Карточки обзора, проверки запуска и боковая панель',
   settingsDescriptionBackend: 'Активный бэкенд, обслуживание ядра и сетевые порты',

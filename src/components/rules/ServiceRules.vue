@@ -22,7 +22,10 @@
         class="toggle toggle-sm toggle-primary"
         :disabled="busy"
       />
-      Закрывать VPN-подключения при выключении
+      <span
+        >Закрывать старые подключения при смене маршрута
+        <span class="close-hint">У сервиса — в обе стороны. У категории — при выключении VPN.</span>
+      </span>
     </label>
     <CloseSessions
       ref="closer"
@@ -121,6 +124,10 @@
           :key="item.name"
           class="child"
         >
+          <ServiceIcon
+            :title="item.title"
+            :custom="group.open ? item.icon : undefined"
+          />
           <span class="service-name">{{ item.title }}</span>
           <button
             v-if="sessions.get(item.name)?.length"
@@ -156,7 +163,8 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { LinkSlashIcon, ChevronRightIcon, ChevronUpDownIcon } from '@heroicons/vue/24/outline'
-import { configs } from '@/assembly/config'
+import { configs, fetchConfigs } from '@/assembly/config'
+import ServiceIcon from './ServiceIcon.vue'
 import { driver } from '@/assembly/driver'
 import { fetchProxies, proxyMap } from '@/assembly/proxies'
 import { fetchRules, toggleRuleDisabled } from '@/assembly/rules'
@@ -165,7 +173,12 @@ import { toSearchRegex } from '@/helper/search'
 import { rulesFilter } from '@/store/rules'
 import { activeUuid } from '@/store/setup'
 import type { Rule } from '@/types'
-import { serviceGroups as groups, serviceNames, previousVpnSessions } from './service-groups'
+import {
+  serviceGroups as groups,
+  serviceNames,
+  previousVpnSessions,
+  previousDirectSessions,
+} from './service-groups'
 import { disconnectOnRuleDisable } from '@/store/settings'
 import { activeConnections, connectionAccessor, isPaused } from '@/assembly/connections'
 import CloseSessions from '@/components/connections/CloseSessions.vue'
@@ -245,7 +258,7 @@ function expand(name: string) {
     : [...expanded.value, name]
 }
 async function sync() {
-  await Promise.all([fetchRules(), fetchProxies()])
+  await Promise.all([fetchRules(), fetchProxies(), fetchConfigs()])
 }
 async function refresh() {
   if (busy.value || document.hidden) return
@@ -262,7 +275,8 @@ async function refresh() {
   }
 }
 // Only change the selected service, or the category rule. Disabling a category
-// preserves its child selectors. Disconnect only pre-change VPN sessions.
+// preserves its child selectors. Only individual switches retain a service
+// tag in both directions. Capture IDs before the write and verify afterwards.
 async function change(rule: Rule, on: boolean, item?: { name: string; on: boolean }) {
   if (busy.value || stale.value) return
   const backend = activeUuid.value
@@ -274,12 +288,22 @@ async function change(rule: Rule, on: boolean, item?: { name: string; on: boolea
     const group = groups.value.find((g) => g.rule.payload === rule.payload)
     if (!group || group.rule.index !== rule.index || Boolean(isRuleDisabled(group.rule)) !== !on)
       throw new Error('changed')
-    const shouldClose = disconnectOnRuleDisable.value && (item ? item.on : on) && !override.value
-    const targets = shouldClose
-      ? await previousVpnSessions(item ? [item.name] : group.members.map((x) => x.name)).catch(
-          () => null,
-        )
-      : []
+    const returningToVpn = !!item && !item.on
+    const vpnAvailable = () =>
+      configs.value.mode.toLowerCase() === 'rule' &&
+      proxyMap.value.PROXY?.now === 'AUTO' &&
+      !!proxyMap.value.AUTO?.now &&
+      proxyMap.value.AUTO.now !== 'DIRECT'
+    let targets: string[] | null = []
+    if (disconnectOnRuleDisable.value && !override.value) {
+      if (item && !item.on) {
+        if (vpnAvailable()) targets = await previousDirectSessions(item.name).catch(() => null)
+      } else if (on) {
+        targets = await previousVpnSessions(
+          item ? [item.name] : group.members.map((x) => x.name),
+        ).catch(() => null)
+      }
+    }
     if (activeUuid.value !== backend) return
     if (item) {
       const current = group.members.find((x) => x.name === item.name)
@@ -299,7 +323,13 @@ async function change(rule: Rule, on: boolean, item?: { name: string; on: boolea
         : Boolean(isRuleDisabled(after.rule)) !== on)
     )
       throw new Error('readback')
-    if (!targets) report('Правило выключено. Не удалось получить список подключений.')
+    if (
+      override.value ||
+      (item && isRuleDisabled(after.rule)) ||
+      (returningToVpn && !vpnAvailable())
+    )
+      return
+    if (!targets) report('Маршрут изменён. Не удалось получить список подключений.')
     else if (targets.length) report(await closeIds(targets, backend))
   } catch {
     if (activeUuid.value === backend) {
@@ -332,6 +362,12 @@ onUnmounted(() => {
   align-items: center;
   gap: 8px;
   font-size: 13px;
+}
+.close-hint {
+  display: block;
+  font-size: 12px;
+  opacity: 0.65;
+  margin-top: 2px;
 }
 .auto-close {
   cursor: pointer;
@@ -456,7 +492,7 @@ onUnmounted(() => {
   text-align: right;
 }
 .child {
-  min-height: 44px;
+  min-height: 52px;
   padding-left: 62px;
   border-top: 1px solid color-mix(in srgb, currentColor 7%, transparent);
 }
@@ -563,7 +599,9 @@ button:focus-visible {
     padding-left: 22px;
   }
   .child {
+    min-height: 48px;
     font-size: 13px;
+    padding-left: 12px;
   }
   .counter,
   .via {

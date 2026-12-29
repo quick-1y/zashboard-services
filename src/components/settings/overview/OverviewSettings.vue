@@ -68,6 +68,7 @@
 </template>
 
 <script setup lang="ts">
+import { serviceNavigation } from '@/helper'
 import SelectInput from '@/components/common/SelectInput.vue'
 import SettingItem from '@/components/settings/SettingItem.vue'
 import { useIsSettingVisible } from '@/composables/use-setting-visibility'
@@ -91,7 +92,7 @@ const isVisibleSidebarStatistics = useIsSettingVisible(k.showStatisticsWhenSideb
 const isVisibleSidebarCharts = useIsSettingVisible(k.numberOfChartsInSidebar)
 
 const hasVisibleCardsLayout = computed(
-  () => isVisibleSplitOverview.value || !splitOverviewPage.value,
+  () => !serviceNavigation.value && (isVisibleSplitOverview.value || !splitOverviewPage.value),
 )
 const hasVisibleStartupChecks = computed(
   () => isVisibleIPCheck.value || isVisibleConnectionCheck.value,

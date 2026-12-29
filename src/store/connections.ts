@@ -3,7 +3,6 @@ import {
   closedConnections,
   getConnectionVisibleSearchValues,
 } from '@/assembly/connections'
-import { proxyMap } from '@/assembly/proxies'
 import { useStorage } from '@/composables/use-storage'
 import {
   CONNECTIONS_TABLE_ACCESSOR_KEY,
@@ -24,6 +23,7 @@ import {
   getHostFromConnection,
   getInboundUserFromConnection,
   getNetworkTypeFromConnection,
+  serviceNavigation,
 } from '@/helper'
 import { toSearchRegex } from '@/helper/search'
 import type { Connection } from '@/types'
@@ -36,9 +36,7 @@ import {
   showFullProxyChain,
 } from './settings'
 
-export const hasServiceProfile = computed(
-  () => proxyMap.value['По сервисам']?.type.toLowerCase() === 'rematch',
-)
+export const hasServiceProfile = computed(() => serviceNavigation.value)
 export const showHosts = useStorage('config/service-hosts', true)
 export const hostView = computed(() => hasServiceProfile.value && showHosts.value)
 export const connectionTabShow = ref(CONNECTION_TAB_TYPE.ACTIVE)

@@ -53,17 +53,65 @@
         {{ explanation }}
       </p>
     </section>
+    <section class="base-container spotlight">
+      <div class="section-head">
+        <h2><SignalIcon class="size-5" />Выбранный сервер</h2>
+        <span class="mode-badge"
+          ><component
+            :is="auto.fixed ? LockClosedIcon : SparklesIcon"
+            class="size-4"
+          />{{ auto.fixed ? 'Вручную' : 'Автовыбор' }}</span
+        >
+      </div>
+      <div class="active-name">{{ auto.now || 'Сервер не выбран' }}</div>
+      <div class="node-stats">
+        <div>
+          <span class="muted">Задержка</span
+          ><strong :class="{ fail: selected?.delay === 0 }">{{
+            selected?.delay ? selected.delay + ' мс' : selected?.delay === 0 ? 'Нет ответа' : '—'
+          }}</strong>
+        </div>
+        <div>
+          <span class="muted">Подключения</span
+          ><strong>{{ isPaused ? '—' : (selected?.count ?? 0) }}</strong>
+        </div>
+        <div>
+          <span class="muted">Приём</span><strong class="received">{{ rate(selected?.rx) }}</strong>
+        </div>
+        <div>
+          <span class="muted">Отдача</span><strong class="sent">{{ rate(selected?.tx) }}</strong>
+        </div>
+      </div>
+      <div class="muted foot">
+        <span v-if="isPaused">Мониторинг подключений на паузе</span>
+        <span v-else-if="mode === 'direct' || (mode === 'rule' && route === 'DIRECT')"
+          >Сервер сохранён. Сейчас выбран прямой маршрут.</span
+        >
+        <span v-else-if="selected?.time">Последний замер · {{ selected.time }}</span>
+        <span v-else>Запусти проверку для замера задержки</span>
+        <button
+          v-if="selected"
+          class="btn btn-ghost btn-sm"
+          aria-label="Проверить выбранный сервер"
+          :disabled="busy"
+          @click="probe([auto.now])"
+        >
+          <BoltIcon class="size-4" />Проверить
+        </button>
+      </div>
+    </section>
     <section class="base-container node-list">
       <div class="section-head">
-        <h2><ServerStackIcon class="size-5" /> Сервер VPN <small>AUTO</small></h2>
+        <h2>
+          <ServerStackIcon class="size-5" /> Серверы VPN <small>{{ names.length }}</small>
+        </h2>
         <button
           class="btn btn-sm"
-          :class="!auto.fixed && 'auto-active'"
-          :disabled="busy || !auto.fixed"
-          :aria-pressed="!auto.fixed"
+          v-if="auto.fixed"
+          :disabled="busy"
           @click="choose('AUTO', '')"
         >
-          <SparklesIcon class="size-4" />{{ auto.fixed ? 'Вернуть автовыбор' : 'Автовыбор' }}
+          <SparklesIcon class="size-4" />Вернуть автовыбор
         </button>
       </div>
       <p class="muted selection">
@@ -107,7 +155,12 @@
         role="status"
       >
         <span>{{ summary }}</span>
-        <span v-if="best">Минимум {{ best.delay }} мс</span>
+        <span
+          v-if="best"
+          class="fastest"
+          ><BoltIcon class="size-4" />Минимальная задержка · {{ best.name }} ·
+          {{ best.delay }} мс</span
+        >
       </div>
       <div
         v-if="message"
@@ -131,7 +184,7 @@
         >
           <CheckCircleIcon
             v-if="node.name === auto.now"
-            class="text-primary size-5 shrink-0"
+            class="text-primary size-6 shrink-0"
           />
           <span
             v-else
@@ -153,6 +206,7 @@
           >
           <span
             class="bars"
+            :aria-label="'История задержки · ' + node.name"
             :title="node.history.map((x) => (x.delay ? x.delay + ' мс' : 'нет ответа')).join(' → ')"
           >
             <i
@@ -211,11 +265,14 @@ import { activeConnections, isPaused } from '@/assembly/connections'
 import { driver } from '@/assembly/driver'
 import { fetchProxies, getProviderNameByProxy, getTestUrl, proxyMap } from '@/assembly/proxies'
 import { useStorage } from '@/composables/use-storage'
+import { prettyBytesHelper } from '@/helper/utils'
 import { closeIds, snapshotIds } from '@/helper/session-actions'
 import { speedtestTimeout, automaticDisconnection } from '@/store/settings'
 import { activeUuid } from '@/store/setup'
 import {
   ArrowsRightLeftIcon,
+  SignalIcon,
+  LockClosedIcon,
   ServerStackIcon,
   ShieldCheckIcon,
   GlobeAltIcon,
@@ -256,11 +313,15 @@ let mounted = true
 const here = () => mounted && activeUuid.value === backend
 const testUrl = computed(() => auto.value.testUrl || getTestUrl('AUTO'))
 const loads = computed(() => {
-  const counts = new Map<string, number>()
+  const counts = new Map<string, { count: number; rx: number; tx: number }>()
   if (!isPaused.value)
     for (const c of activeConnections.value) {
       const name = c.chains[0]
-      counts.set(name, (counts.get(name) ?? 0) + 1)
+      const stats = counts.get(name) ?? { count: 0, rx: 0, tx: 0 }
+      stats.count++
+      stats.rx += Math.max(c.downloadSpeed || 0, 0)
+      stats.tx += Math.max(c.uploadSpeed || 0, 0)
+      counts.set(name, stats)
     }
   return counts
 })
@@ -277,13 +338,18 @@ const nodes = computed(() =>
       name,
       history,
       delay: last?.delay,
-      count: loads.value.get(name) ?? 0,
+      ...(loads.value.get(name) ?? { count: 0, rx: 0, tx: 0 }),
       provider: getProviderNameByProxy(name),
       type: p?.type ?? '',
       time: last?.time ? new Date(last.time).toLocaleTimeString('ru-RU') : '',
     }
   }),
 )
+const selected = computed(() => nodes.value.find((n) => n.name === auto.value.now))
+const rate = (value?: number) =>
+  isPaused.value || value === undefined
+    ? '—'
+    : prettyBytesHelper(value, { maximumFractionDigits: 1 }) + '/с'
 const scale = computed(() =>
   Math.max(100, ...nodes.value.flatMap((n) => n.history.map((h) => h.delay))),
 )
@@ -424,17 +490,112 @@ async function probe(list: string[]) {
 <style scoped>
 .servers {
   --route-color: color-mix(in srgb, #168bea 65%, var(--color-base-content));
-  max-width: 980px;
+  width: 100%;
+  max-width: 1480px;
   margin: auto;
   display: grid;
-  gap: 12px;
-  padding: 12px;
-  font-size: 14px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+  padding: clamp(14px, 1.8vw, 30px);
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
 }
 .routes,
+.spotlight,
 .node-list {
-  padding: 18px;
+  padding: clamp(20px, 1.7vw, 28px);
   min-width: 0;
+}
+.node-list {
+  grid-column: 1/-1;
+}
+.servers :is(.input, .select, .btn:not(.btn-ghost)) {
+  height: 42px;
+  font-size: 15px;
+}
+.servers .btn-circle {
+  height: 42px;
+  width: 42px;
+  background: color-mix(in srgb, currentColor 5%, transparent);
+}
+.servers .btn-circle svg {
+  width: 20px;
+  height: 20px;
+}
+.spotlight {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 12px;
+  background-image: linear-gradient(
+    120deg,
+    color-mix(in srgb, var(--route-color) 7%, transparent),
+    transparent 90%
+  );
+}
+.spotlight .mode-badge,
+.fastest,
+.foot {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.mode-badge {
+  color: var(--route-color);
+  background: color-mix(in srgb, currentColor 10%, transparent);
+  padding: 5px 10px;
+  border-radius: 20px;
+  font-size: 14px;
+  font-weight: 550;
+}
+.foot {
+  justify-content: space-between;
+}
+.foot button {
+  color: var(--route-color);
+}
+.active-name {
+  font-weight: 620;
+  font-size: clamp(21px, 1.65vw, 28px);
+  line-height: 1.16;
+  overflow-wrap: anywhere;
+  letter-spacing: -0.02em;
+}
+.node-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+.node-stats strong {
+  display: block;
+  font-weight: 550;
+  font-size: clamp(16px, 1.25vw, 21px);
+}
+.node-stats .received {
+  color: color-mix(in srgb, #15bb94 65%, var(--color-base-content));
+}
+.node-stats .sent {
+  color: color-mix(in srgb, #698bff 60%, var(--color-base-content));
+}
+.fastest {
+  color: var(--route-color);
+  overflow-wrap: anywhere;
+}
+.routes {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+.options .option {
+  min-height: 88px;
+}
+.node-name b,
+.option b {
+  font-size: 17px;
+}
+.node-name {
+  row-gap: 4px;
 }
 .section-head,
 h2,
@@ -456,7 +617,7 @@ h2,
   flex-wrap: wrap;
 }
 h2 {
-  font-size: 17px;
+  font-size: 21px;
   font-weight: 600;
   letter-spacing: -0.02em;
 }
@@ -467,7 +628,7 @@ small,
 .muted,
 .mode,
 .load {
-  font-size: 12px;
+  font-size: 14px;
   font-weight: 400;
   color: color-mix(in srgb, currentColor 70%, transparent);
 }
@@ -499,7 +660,6 @@ small,
 .options.inactive {
   opacity: 0.55;
 }
-.auto-active:disabled,
 .option[aria-pressed='true'] {
   opacity: 1;
   color: var(--route-color);
@@ -514,7 +674,7 @@ small,
   flex-wrap: wrap;
 }
 .test-state {
-  margin: 10px 0;
+  margin: 16px 0;
 }
 .feedback {
   color: var(--color-primary);
@@ -530,8 +690,8 @@ small,
   flex: 1;
   min-width: 0;
   text-align: left;
-  padding: 10px 6px;
-  gap: 12px;
+  padding: 15px 10px;
+  gap: 16px;
 }
 .node-name {
   flex: 1;
@@ -544,8 +704,8 @@ small,
   font-weight: 550;
 }
 .circle {
-  width: 16px;
-  height: 16px;
+  width: 20px;
+  height: 20px;
   margin: 2px;
   flex: none;
   border-radius: 50%;
@@ -568,8 +728,8 @@ small,
   gap: 4px;
 }
 .bars {
-  width: 80px;
-  height: 23px;
+  width: 122px;
+  height: 36px;
   display: flex;
   gap: 2px;
   justify-content: flex-end;
@@ -577,15 +737,15 @@ small,
   color: var(--color-primary);
 }
 .bars i {
-  width: 5px;
-  border-radius: 2px;
+  width: 9px;
+  border-radius: 3px;
   background: currentColor;
   opacity: 0.65;
 }
 .delay {
-  width: 86px;
+  width: 114px;
   text-align: right;
-  font-size: 14px;
+  font-size: 17px;
   font-weight: 550;
   font-variant-numeric: tabular-nums;
 }
@@ -601,14 +761,73 @@ small,
     color: var(--color-primary);
   }
 }
-@media (max-width: 640px) {
+@container server-panel (max-width:1100px) {
+  .servers {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 750px) {
   .servers {
     padding: 8px;
     gap: 8px;
   }
   .node-list,
-  .routes {
-    padding: 12px;
+  .routes,
+  .spotlight {
+    padding: 14px;
+  }
+  .servers {
+    font-size: 14px;
+  }
+  .options .option {
+    min-height: 64px;
+  }
+  .node-name b,
+  .option b {
+    font-size: 15px;
+  }
+  .muted,
+  small,
+  .mode,
+  .mode-badge,
+  .servers .btn-sm {
+    font-size: 12px;
+  }
+  .servers :is(.input, .select, .btn:not(.btn-ghost)) {
+    font-size: 14px;
+    height: 38px;
+  }
+  .servers .btn-circle {
+    width: 35px;
+    height: 35px;
+  }
+  .test-state {
+    gap: 4px;
+    margin: 12px 0;
+  }
+  .node-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+  }
+  .spotlight {
+    gap: 7px;
+  }
+  .foot {
+    font-size: 11px;
+  }
+  .foot button {
+    padding-inline: 4px;
+  }
+  .circle {
+    width: 17px;
+    height: 17px;
+  }
+  .choose > svg {
+    width: 21px;
+    height: 21px;
+  }
+  .active-name {
+    font-size: 19px;
   }
   .option {
     padding: 10px;
@@ -625,8 +844,8 @@ small,
     padding-inline: 0;
   }
   .delay {
-    width: 68px;
-    font-size: 12px;
+    width: 76px;
+    font-size: 14px;
   }
   .mode {
     width: 100%;
@@ -642,11 +861,26 @@ small,
     width: 100%;
   }
   .filters select {
+    min-width: 0;
     width: 100%;
   }
   h2 {
-    font-size: 15px;
+    font-size: 17px;
     gap: 5px;
+  }
+}
+@media (max-width: 359px) {
+  .filters {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .filters input {
+    grid-column: auto;
+  }
+  .option {
+    padding: 8px;
+  }
+  .option b {
+    font-size: 13px;
   }
 }
 </style>

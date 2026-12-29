@@ -92,13 +92,18 @@ export const getColorForLatency = (latency: number) => {
   }
 }
 
-export const renderRoutes = computed(() =>
-  Object.values(ROUTE_NAME).filter((r) => {
-    if (r === ROUTE_NAME.setup) return false
-    if (!splitOverviewPage.value && r === ROUTE_NAME.overview) return false
-    return true
-  }),
+export const serviceNavigation = computed(
+  () => proxyMap.value['По сервисам']?.type.toLowerCase() === 'rematch',
 )
+export const renderRoutes = computed(() => {
+  const routes = Object.values(ROUTE_NAME).filter((r) => r !== ROUTE_NAME.setup)
+  if (serviceNavigation.value) {
+    const ordered = routes.filter((r) => r !== ROUTE_NAME.overview) as ROUTE_NAME[]
+    ordered.splice(ordered.indexOf(ROUTE_NAME.rules) + 1, 0, ROUTE_NAME.overview)
+    return ordered
+  }
+  return routes.filter((r) => splitOverviewPage.value || r !== ROUTE_NAME.overview)
+})
 
 export const applyCustomThemes = () => {
   document.querySelectorAll('.custom-theme').forEach((style) => {
